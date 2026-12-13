@@ -16,7 +16,7 @@
     return p || document.title || 'doc';
   }
   var CFG = {
-    wordsUrl: ds.wordsUrl || (S && S.src ? new URL('ion-words.json', S.src).href : (embW() ? 'embedded' : '')),
+    wordsUrl: ds.wordsUrl || (S && S.src ? (function(){ try { return new URL('ion-words.json', S.src).href; } catch (e) { return embW() ? 'embedded' : ''; } })() : (embW() ? 'embedded' : '')),
     doc: ds.doc || autoDoc(),
     url: (ds.supabaseUrl || '').replace(/\/+$/, ''),
     key: ds.supabaseKey || '',
@@ -395,6 +395,7 @@
     '.card .sn{color:#7a8294;font-size:12.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gh{font-size:12.5px;font-weight:700;color:#5f6f8f;margin:12px 2px 6px}',
     '.note2{height:auto;flex:1;min-height:200px}',
     '.seg{display:flex;background:#eef1f6;border-radius:9px;padding:3px;margin-bottom:10px}.seg button{flex:1;border:0;background:none;padding:6px 0;border-radius:7px;font-size:13px;cursor:pointer;color:#6b7480}.seg button.on{background:#fff;color:#1f3a5f;font-weight:700;box-shadow:0 1px 3px #0002}',
+    '.vcd{border:1px solid #e3e6ea;border-radius:10px;padding:9px 11px;margin-bottom:8px;background:#fff}.vcd .vh{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}.vcd .vh b{font-family:Georgia,serif;font-size:16px}.vcd .vh span{font-size:13px;color:#374151}.vcd .vb{font-size:11px;color:#9aa0a8;margin-top:2px}.vcd .vrl{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}.vcd .vrl i{font-style:normal;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:#eef0f4;color:#4b5563}.vcd .vrl i.t1{background:#e8f6ef;color:#0c6a50}.vcd .vrl i.t2{background:#fdecef;color:#a1274a}.vcd .vrl i.t3{background:#fff4de;color:#8a5206}.vcd .vc{font-size:12px;padding:2px 8px;border:1px solid #e3e6ea;border-radius:99px;cursor:pointer;background:#fafbfc}.vcd .vc em{font-style:normal;color:#6b7280;margin-left:4px}.vcd .vc:hover{border-color:#2f5bff;background:#eef2ff}',
     '.dr{border-bottom:1px solid #eef0f3}.dh{display:flex;align-items:center;gap:8px;padding:8px 2px;cursor:pointer}.dh .en{font-family:Georgia,serif;font-weight:700;font-size:15px;min-width:84px}.dh .dk{flex:1;font-size:13px;color:#445}.dr .ch{padding:0 2px 6px;margin-top:-2px}.c.more{background:#e3e8f2}.dr .ex{font-family:Georgia,serif;font-size:13.5px;line-height:1.55;padding:6px 8px;margin:0 0 6px;background:#f6f8fb;border-radius:8px}.dr .ex .xs{font-family:system-ui,sans-serif;font-size:11px;color:#8a94a8;margin-top:2px}.hl{background:#fde58a;font-weight:700}',
     '.c{display:inline-block;font-size:11px;background:#eef2f8;color:#5f6f8f;border-radius:999px;padding:1px 8px;margin:0 4px 4px 0}',
     '.tip{position:fixed;z-index:2147483002;display:none;width:260px;background:#fff;border:1px solid #d3d8df;border-radius:12px;padding:10px 12px;box-shadow:0 6px 22px #0003;font-size:13px;color:#1d2330}.tip.on{display:block}.tip .w{font-weight:700;font-size:16px;font-family:Georgia,serif;cursor:pointer}.tip .w small{font-weight:400;font-size:11px;color:#8a94a8;font-family:system-ui}.tip .k{margin:2px 0 6px;font-size:14px}.tip .tb{display:flex;gap:6px;margin-top:6px}',
@@ -724,12 +725,44 @@
     }
     return out;
   }
+  var vcSeq = 0, vcCb = null, vcListen = false;
+  function askVoc(q, cb) {
+    try { if (window.parent === window) return false; } catch (e) { return false; }
+    if (!vcListen) { vcListen = true; window.addEventListener('message', function (e) { var d = e.data; if (d && d.type === 'voc-result' && d.id === vcSeq && vcCb) { var f = vcCb; vcCb = null; f(d); } }); }
+    vcCb = cb; var id = ++vcSeq;
+    try { window.parent.postMessage({ type: 'voc-search', id: id, q: q }, '*'); } catch (e) { return false; }
+    return true;
+  }
   function drawDict(box) {
     var q = h('input', { placeholder: '영어 또는 한글로 검색 (예: abandon, 포기)', value: dQ, 'data-keep': 1, oninput: function (e) { dQ = e.target.value; dOpen = null; renderList(); } });
     box.appendChild(h('div', { class: 'row' }, [q]));
     box.appendChild(h('div', { class: 'hint', text: DICT ? '단어장 ' + DICT.b.length + '권 · ' + KEYS.length + '개 단어. 단어를 누르면 지금 열린 파일에서 쓰인 예문을 찾아 줍니다.' : '사전을 불러오는 중…' }));
+    var vbox = h('div'); box.appendChild(vbox);
+    var vcT = 0;
+    function vcTc(l) { return /유의어/.test(l) ? 't1' : /반의어/.test(l) ? 't2' : /파생어/.test(l) ? 't3' : ''; }
+    function vcChip(p) { return h('span', { class: 'vc', onclick: function () { dQ = p[0]; dOpen = null; q.value = dQ; renderList(); } }, [document.createTextNode(p[0]), h('em', { text: p[1] || '' })]); }
+    function renderVoc() {
+      clearTimeout(vcT); var s = dQ.trim();
+      if (!s) { vbox.textContent = ''; return; }
+      vcT = setTimeout(function () {
+        askVoc(s, function (d) {
+          if (dQ.trim() !== s) return; vbox.textContent = '';
+          var L = (d.dict || []).slice(0, 5); if (!L.length) return;
+          vbox.appendChild(h('div', { class: 'hint', text: '단어 DB 사전 · 유의어 · 반의어 · 파생어' }));
+          L.forEach(function (z) {
+            var c = h('div', { class: 'vcd' }, [h('div', { class: 'vh' }, [h('b', { text: z.w }), h('span', { text: z.m })]), h('div', { class: 'vb', text: (z.o || []).join(' · ') })]);
+            (z.inr || []).concat(z.rel || []).forEach(function (g) {
+              var row = h('div', { class: 'vrl' }, [h('i', { class: vcTc(g[0]), text: g[0] })]);
+              g[1].slice(0, 8).forEach(function (p) { row.appendChild(vcChip(p)); }); c.appendChild(row);
+            });
+            vbox.appendChild(c);
+          });
+        });
+      }, 180);
+    }
     var listBox = h('div'); box.appendChild(listBox);
     function renderList() {
+      renderVoc();
       listBox.textContent = '';
       if (!DICT) { listBox.appendChild(h('div', { class: 'empty', text: CFG.wordsUrl ? '사전을 불러오는 중이거나 불러오지 못했습니다.' + (DICT_ERR ? '\n[' + DICT_ERR + '] ' + CFG.wordsUrl : '') : '사전 파일 주소가 설정되지 않았습니다.', style: 'white-space:pre-wrap;word-break:break-all' })); return; }
       var keys = dictSearch(dQ);
