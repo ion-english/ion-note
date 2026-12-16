@@ -5591,7 +5591,7 @@ function start(){var tx=($('rdTx')||{}).value||R.text;R.text=tx;R.title=($('rdTt
  R.sents.forEach(function(s){var c=cget(hash(s.en)+'|'+R.lv);if(c)s.res=c});
  run()}
 function run(){if(R.busy)return;var todo=R.sents.filter(function(s){return !s.res});R.err='';
- if(!todo.length){finish();return}
+ if(!todo.length){draw();finish().then(function(){draw()});return}
  R.busy=true;var all=R.sents.map(function(s){return s.n+'. '+s.en}).join('\n'),batches=[],i;for(i=0;i<todo.length;i+=5)batches.push(todo.slice(i,i+5));
  var done=0;draw();
  batches.reduce(function(pr,b){return pr.then(function(){R.prog='해석 중… '+(done+1)+' / '+batches.length;draw();
