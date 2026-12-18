@@ -713,16 +713,17 @@ async function openFile(file,handle){
 $('back').onclick=function(){$('view').style.display='none';$('home').style.display='block';$('fr').srcdoc='';renderRec()};
 window.addEventListener('message',function(e){if(e.data==='home')$('back').click()});
 /* 전체화면: 브라우저 UI까지 숨기는 진짜 전체화면 (iframe 자료 → #view 전체화면) */
+var fsByViewer=false;
 function fsHook(){try{var w=$('fr').contentWindow,d=w.document;if(!d||!d.documentElement||w.__fsH)return;w.__fsH=1;
- var rq=function(){var v=$('view');return v.requestFullscreen?v.requestFullscreen():Promise.reject()};
+ var rq=function(){var v=$('view');fsByViewer=true;return v.requestFullscreen?v.requestFullscreen():Promise.reject()};
  w.Element.prototype.requestFullscreen=rq;
  try{Object.defineProperty(d,'fullscreenElement',{get:function(){return document.fullscreenElement?d.documentElement:null},configurable:true})}catch(e){}
  d.exitFullscreen=function(){return document.fullscreenElement?document.exitFullscreen():Promise.resolve()};
- var tried=false;new w.MutationObserver(function(){var on=!!d.querySelector('.fsc');if(on&&!tried&&!document.fullscreenElement){tried=true;try{var p=rq();p&&p.catch&&p.catch(function(){})}catch(e){}}else if(!on){tried=false;if(document.fullscreenElement)document.exitFullscreen().catch(function(){})}}).observe(d.documentElement,{childList:true,subtree:true});
+ var tried=false;new w.MutationObserver(function(){var on=!!d.querySelector('.fsc');if(on&&!tried&&!document.fullscreenElement){tried=true;try{var p=rq();p&&p.catch&&p.catch(function(){})}catch(e){}}else if(!on){tried=false;if(fsByViewer&&document.fullscreenElement){fsByViewer=false;document.exitFullscreen().catch(function(){})}}}).observe(d.documentElement,{childList:true,subtree:true});
  var again=function(){if(d.querySelector('.fsc')&&!document.fullscreenElement){try{var p=rq();p&&p.catch&&p.catch(function(){})}catch(e){}}};d.addEventListener('pointerdown',again,true);d.addEventListener('keydown',again,true)}catch(e){}}
-$('fsb').onclick=function(){var v=$('view');if(document.fullscreenElement)document.exitFullscreen();else if(v.requestFullscreen)v.requestFullscreen()};
+$('fsb').onclick=function(){var v=$('view');if(document.fullscreenElement)document.exitFullscreen();else if(v.requestFullscreen){fsByViewer=false;v.requestFullscreen({navigationUI:'hide'}).catch(function(){})}};
 $('fr').addEventListener('load',fsHook);
-document.addEventListener('fullscreenchange',function(){try{var w=$('fr').contentWindow;w.document.dispatchEvent(new w.Event('fullscreenchange'))}catch(e){}});
+document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement)fsByViewer=false;try{var w=$('fr').contentWindow;w.document.dispatchEvent(new w.Event('fullscreenchange'))}catch(e){}});
 
 $('one').onclick=async function(){if(window.showOpenFilePicker){try{var a=await showOpenFilePicker({types:[{description:'HTML',accept:{'text/html':['.html','.htm']}}]});openHandle(a[0])}catch(e){}}else $('fi').click()};
 $('fi').onchange=function(e){if(e.target.files[0])openFile(e.target.files[0]);e.target.value=''};
