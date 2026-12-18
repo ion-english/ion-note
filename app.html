@@ -723,6 +723,17 @@ function fsHook(){try{var w=$('fr').contentWindow,d=w.document;if(!d||!d.documen
  var again=function(){if(d.querySelector('.fsc')&&!document.fullscreenElement){try{var p=rq();p&&p.catch&&p.catch(function(){})}catch(e){}}};d.addEventListener('pointerdown',again,true);d.addEventListener('keydown',again,true)}catch(e){}}
 $('fsb').onclick=function(){var v=$('view');if(document.fullscreenElement)document.exitFullscreen();else if(v.requestFullscreen){fsByViewer=false;v.requestFullscreen({navigationUI:'hide'}).catch(function(){})}};
 $('fr').addEventListener('load',fsHook);
+/* 교재 뷰어: 포커스가 바깥 창에 있어도 방향키/PageUp·Down이 뷰어로 전달되게 */
+function frFocus(){try{$('fr').contentWindow.focus()}catch(e){}}
+$('fr').addEventListener('load',function(){setTimeout(frFocus,200)});
+$('fsb').addEventListener('click',function(){setTimeout(frFocus,150)});
+document.addEventListener('fullscreenchange',function(){setTimeout(frFocus,150)});
+document.addEventListener('keydown',function(e){
+ if($('view').style.display!=='block'||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!/^(Arrow(Left|Right|Up|Down)|Page(Up|Down))$/.test(e.key))return;
+ if(e.target&&e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+ var w;try{w=$('fr').contentWindow}catch(x){}if(!w)return;
+ e.preventDefault();w.dispatchEvent(new w.KeyboardEvent('keydown',{key:e.key,code:e.code,shiftKey:e.shiftKey,bubbles:true,cancelable:true}));frFocus()});
 document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement)fsByViewer=false;try{var w=$('fr').contentWindow;w.document.dispatchEvent(new w.Event('fullscreenchange'))}catch(e){}});
 
 $('one').onclick=async function(){if(window.showOpenFilePicker){try{var a=await showOpenFilePicker({types:[{description:'HTML',accept:{'text/html':['.html','.htm']}}]});openHandle(a[0])}catch(e){}}else $('fi').click()};
